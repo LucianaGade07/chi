@@ -28,9 +28,11 @@ func Timeout(d time.Duration) func(next http.Handler) http.Handler {
 			select {
 			case <-done:
 			case <-ctx.Done():
-				if !tw.headersCommitted() {
-					w.WriteHeader(http.StatusGatewayTimeout)
-					w.Write([]byte(http.StatusText(http.StatusGatewayTimeout)))
+				if ctx.Err() == context.DeadlineExceeded {
+					if !tw.headersCommitted() {
+						w.WriteHeader(http.StatusGatewayTimeout)
+						w.Write([]byte(http.StatusText(http.StatusGatewayTimeout)))
+					}
 				}
 			}
 		}

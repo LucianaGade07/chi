@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -49,6 +50,28 @@ func TestTimeout(t *testing.T) {
 
 		if w.Code != http.StatusOK {
 			t.Errorf("expected status code %d, got %d", http.StatusOK, w.Code)
+		}
+	})
+
+	t.Run("parent context cancellation", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		req := httptest.NewRequest("GET", "/", nil).WithContext(ctx)
+		w := httptest.NewRecorder()
+
+		h := Timeout(50 * time.Millisecond)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case <-r.Context().Done():
+				// Success: cancellation propagated
+			case <-time.After(100 * time.Millisecond):
+				t.Error("Context cancellation was lost in the middleware chain")
+			}
+		}))
+
+		cancel()
+		h.ServeHTTP(w, req)
+
+		if w.Code == http.StatusGatewayTimeout {
+			t.Errorf("expected status code to not be %d on parent context cancellation", http.StatusGatewayTimeout)
 		}
 	})
 }
